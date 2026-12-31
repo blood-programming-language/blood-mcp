@@ -5,25 +5,62 @@ namespace blood_mcp
 pub struct GreetArgs {
     pub name: str
 }
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct ReadArgs {
+    pub path: str
+}
 
 pub fn greeting(name: str) -> str {
     "Hello, $name!"
 }
 
-pub fn main() -> u8 needs { std.sys.Stdio } {
+/// Only these public documents can be read from the operator's trusted working directory.
+pub fn allowed_document(path: str) -> bool {
+    path == "README.md" || path == "GUIDE.md"
+}
+
+pub fn read_document(path: str) -> mcp.Tool.Result needs { std.sys.Fs } {
+    if !allowed_document(path) {
+        return mcp.Tool.Result.error("document is not allowlisted")
+    }
+    try {
+        let bytes = std.sys.Fs.read_regular_bounded_nofollow(path, 65536)?
+        let text = bytes.to_str()?
+        mcp.Tool.Result.text(text)
+    } catch {
+        std.sys.IoError { .. } => mcp.Tool.Result.error("document is unavailable or exceeds the limit")
+        std.Malformed { .. } => mcp.Tool.Result.error("document is not UTF-8")
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs } {
     try {
         let schema = mcp.Schema.parse(
-            r#"{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}"#,
+            r#"{"type":"object","properties":{"name":{"type":"string"}},"required":["name"],"additionalProperties":false}"#,
         )?
-        let catalog = mcp.Catalog.new(tools: [mcp.Tool.new("greet", "Say hello.", move schema)])?
-        let session = mcp.Session.new(mcp.Session.Config.new("blood-mcp", "0.1.0"), move catalog)?
+        let read_schema = mcp.Schema.parse(
+            r#"{"type":"object","properties":{"path":{"type":"string","enum":["README.md","GUIDE.md"]}},"required":["path"],"additionalProperties":false}"#,
+        )?
+        let catalog = mcp.Catalog.new(tools: [
+            mcp.Tool.new("greet", "Say hello.", move schema),
+            mcp.Tool.new("file_read", "Read an allowlisted public project document, max 64 KiB.", move read_schema)
+        ])?
+        let session = mcp.Session.new(mcp.Session.Config.new("blood-mcp", "0.2.1"), move catalog)?
         let runner = mcp.stdio.Runner.new()
         while runner.next(mut session)? is .Some(event) {
             match move event {
                 .CallTool(call) => {
-                    let out = match try call.decode<GreetArgs>() {
-                        .Ok(args) => mcp.Tool.Result.text(greeting(args.name)),
-                        .Err(bad) => mcp.Tool.Result.error(bad.format()),
+                    let out = if call.name == "file_read" {
+                        match try call.decode<ReadArgs>() {
+                            .Ok(args) => read_document(args.path),
+                            .Err(bad) => mcp.Tool.Result.error(bad.format()),
+                        }
+                    } else {
+                        match try call.decode<GreetArgs>() {
+                            .Ok(args) => mcp.Tool.Result.text(greeting(args.name)),
+                            .Err(bad) => mcp.Tool.Result.error(bad.format()),
+                        }
                     }
                     let _ = session.reply_tool(call.id, move out)
                 }
@@ -39,4 +76,12 @@ pub fn main() -> u8 needs { std.sys.Stdio } {
 
 test "greets by name" {
     assert greeting("Ada") == "Hello, Ada!"
+}
+test "document policy denies arbitrary paths" {
+    assert allowed_document("README.md")
+    assert allowed_document("GUIDE.md")
+    assert !allowed_document("../README.md")
+    assert !allowed_document("/etc/passwd")
+    assert !allowed_document("secret.txt")
+    assert !allowed_document("README.md/..")
 }

@@ -1,12 +1,13 @@
 # blood-mcp
 
-> MCP stdio greet example using upstream Blood MCP. Independent community local candidate, not released.
+> MCP stdio examples with greet and allowlisted file_read. Independent experimental community project.
 
 ## Reference
 - [README](README.md)
 - [Implementation](main.blood)
+- [Manifest](package.blood)
 - [Agent skill](skills/blood-mcp/SKILL.md)
 - [Security](SECURITY.md)
 
 ## Scope
-One greeting tool; not a replacement for upstream MCP or a production service.
+Not an OS sandbox. Reads only README.md and GUIDE.md from a trusted working directory; rejects symlinks and limits reads to 64 KiB. Hardlinks and a compromised working directory are outside its security boundary.
