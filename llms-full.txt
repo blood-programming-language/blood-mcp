@@ -1,51 +1,56 @@
-# blood-mcp technical context
+# blood-mcp — MCP stdio examples with greet and allowlisted file_read
 
-MCP stdio greet example using upstream Blood MCP
+**MCP stdio examples with greet and allowlisted file_read.** Independent community project maintained by [@CodesbyFebin](https://github.com/CodesbyFebin). Part of the [Blood Programming Language organization](https://github.com/blood-programming-language), not an official upstream project.
 
-Status: local candidate.
-Verification: blood check && blood test && blood lint && blood build -o blood_mcp && python3 test_stdio.py ./blood_mcp
+Status: experimental community project; Blood compiler 0.0.28. This v0.2.1 change is a review candidate until merged and CI passes.
 
-Scope: One greeting tool; not a replacement for upstream MCP or a production service.
+## Verify
 
-namespace blood_mcp
+```sh
+blood pkg fetch && blood check --frozen && blood test --frozen && blood lint --frozen && blood build --frozen -o blood_mcp && python3 test_stdio.py ./blood_mcp
+```
 
-@derive(std.Json)
-@std.Json(deny_unknown_fields)
-pub struct GreetArgs {
-    pub name: str
+Build the server, then register its absolute executable path in an MCP client using [mcp.example.json](mcp.example.json). `greet` accepts a string `name`; `file_read` accepts only `README.md` or `GUIDE.md` as `path`. Start the binary from a trusted project directory containing those public documents. The upstream MCP implementation handles framing.
+
+## When to use
+
+| Question | Answer |
+|---|---|
+| What does this project do? | MCP stdio examples with greet and allowlisted file_read. |
+| Where is the implementation? | [main.blood](main.blood). |
+| Is this production-ready? | No. Not an OS sandbox. Reads only README.md and GUIDE.md from a trusted working directory; rejects symlinks and limits reads to 64 KiB. Hardlinks and a compromised working directory are outside its security boundary. |
+
+## Reference
+
+- [Extended usage guide](GUIDE.md)
+- [Agent instructions](skills/blood-mcp/SKILL.md)
+- [Machine-readable index](llms.txt)
+- [Security policy](SECURITY.md)
+- [Upstream Blood](https://github.com/anomalyco/blood)
+- [Support the maintainer](https://github.com/sponsors/CodesbyFebin)
+
+MIT license; upstream vendored components keep their original notices.
+
+## Related projects
+
+- [Blood Programming Language community](https://github.com/blood-programming-language)
+- [Documentation](https://blood-programming-language.github.io/libraries/blood-mcp/)
+- [blood-sandbox](https://github.com/blood-programming-language/blood-sandbox)
+- [blood-python](https://github.com/blood-programming-language/blood-python)
+
+## Blood toolchain
+
+Manifest: [package.blood](package.blood). Check with Blood 0.0.28: `blood check && blood test && blood lint`. The pinned shared CI also checks the build.
+
+## Manifest
+
+```blood
+Package {
+    name: "blood_mcp"
+    version: "0.2.1"
+    entry: "blood_mcp.main"
+    caps: [.Stdio, .Fs]
+    deps: [Dep { name: "mcp", source: .Blood }, Dep { name: "mcp.stdio", source: .Blood, caps: [.Stdio] }]
+    toolchain: "0.0.28"
 }
-
-pub fn greeting(name: str) -> str {
-    "Hello, $name!"
-}
-
-pub fn main() -> u8 needs { std.sys.Stdio } {
-    try {
-        let schema = mcp.Schema.parse(
-            r#"{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}"#,
-        )?
-        let catalog = mcp.Catalog.new(tools: [mcp.Tool.new("greet", "Say hello.", move schema)])?
-        let session = mcp.Session.new(mcp.Session.Config.new("blood-mcp", "0.1.0"), move catalog)?
-        let runner = mcp.stdio.Runner.new()
-        while runner.next(mut session)? is .Some(event) {
-            match move event {
-                .CallTool(call) => {
-                    let out = match try call.decode<GreetArgs>() {
-                        .Ok(args) => mcp.Tool.Result.text(greeting(args.name)),
-                        .Err(bad) => mcp.Tool.Result.error(bad.format()),
-                    }
-                    let _ = session.reply_tool(call.id, move out)
-                }
-                _ => ()
-            }
-        }
-        0
-    } catch {
-        mcp.Error { message, .. } => { std.sys.Stdio.eprintln("blood-mcp: $message"); 1 }
-        mcp.stdio.Error { message, .. } => { std.sys.Stdio.eprintln("blood-mcp: $message"); 1 }
-    }
-}
-
-test "greets by name" {
-    assert greeting("Ada") == "Hello, Ada!"
-}
+```
