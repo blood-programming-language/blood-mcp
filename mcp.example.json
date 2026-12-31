@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "blood-mcp": {
+      "command": "/absolute/path/to/blood_mcp",
+      "args": []
+    }
+  }
+}

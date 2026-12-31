@@ -1,0 +1,12 @@
+# blood-mcp
+
+> MCP stdio greet example using upstream Blood MCP. Independent community local candidate, not released.
+
+## Reference
+- [README](README.md)
+- [Implementation](main.blood)
+- [Agent skill](skills/blood-mcp/SKILL.md)
+- [Security](SECURITY.md)
+
+## Scope
+One greeting tool; not a replacement for upstream MCP or a production service.
